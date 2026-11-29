@@ -1057,7 +1057,7 @@ async function loadData(){
   AUF_SCAN_FERTIG=false;   // nach ↻ wird der Mail-Durchlauf wieder freigegeben
   try{
     const [lead,crm,obj,part]=await Promise.all([
-      readTab(CFG.TABS.leadliste,'A1:X'+LESE_GRENZE),
+      readTab(CFG.TABS.leadliste,'A1:AB'+LESE_GRENZE),   // 29.11.2026: bis AB statt X - AA „Nächster Schritt / Empfehlung", AB „Kalkulation / Annahmen"
       readTab(CFG.TABS.crm,'A1:Z'+LESE_GRENZE),
       // 29.10.2026: bis Z statt V - die Objektliste hat seit der Spalte „Einkaufsliste" 24 Spalten (A bis X);
       // mit V waeren „Notizen" und „Lead-Schluessel" abgeschnitten, und ohne Lead-Schluessel erkennt die
@@ -1108,7 +1108,7 @@ function mapLeadliste(rows){
       kaufpreis:(r[12]||'').trim(), kalkVK:(r[14]||'').trim(),
       angebot:(r[16]||'').trim(), angebotGueltig:parseDate(r[19]),
       nachfass1:parseDate(r[20]), nachfass2:parseDate(r[21]),
-      nextStep:(r[22]||'').trim(), prio:prioLetter(r[23]), owner:'Niklas', kind:'ankauf' };
+      nextStep:(r[22]||'').trim(), prio:prioLetter(r[23]), empf:(r[26]||'').trim(), kalkText:(r[27]||'').trim(), owner:'Niklas', kind:'ankauf' };
     if(!o.seller && !o.adresse && !o.typ) return;
     o.rejected=isRejected(o.status)&&norm(o.status)!=='absage senden'&&norm(o.status)!=='absagen';
     /* 22.08.2026 — die zweite Haelfte der Uebergabe.
@@ -1119,7 +1119,7 @@ function mapLeadliste(rows){
        Lebensphase" verhindern.
        Es ist ausdruecklich KEINE Absage: das Objekt ist weiter da, nur woanders.      */
     o.uebergeben=/verkaufsphase|übergeben|uebergeben|in die objektliste|aufwertung/.test(norm(o.status));
-    o.active=!o.rejected && !o.uebergeben && (!!o.status||!!o.angebot||!!o.nextStep||!!o.nachfass1||!!o.nachfass2);
+    o.active=!o.rejected && !o.uebergeben && (!!o.status||!!o.angebot||!!o.nextStep||!!o.empf||!!o.nachfass1||!!o.nachfass2);
     o.phase=phaseOf(o); o.owner=markerOwner(o)||phaseOwner(o.phase); o.fael=faellig(o); o.score=scoreOf(o);
     o.titel=o.adresse||o.typ||'(ohne Adresse)';
     /* Stabiler Schlüssel für gespeicherte Zuordnungen. Die laufende Kennung (_id)
@@ -1362,16 +1362,10 @@ function actionKeyword(o){
 }
 
 /* ============ WEEK (feste Struktur, sitzungsweise) ============ */
-let LBL={Mindset:'#EC4899',Wichtig:'#FF5C5C',Call:'#F5A623',Abends:'#93C5FD',Privat:'#9CA3AF',Buchhaltung:'#14B8A6'};
-let WEEK=[
- {day:'Sonntag',cards:[{label:'Mindset',owner:'Gemeinsam',title:'Die beste Version von MIR',check:[["Ho’oponopono",0],['Avatar',0]]},{label:'Mindset',owner:'Gemeinsam',title:'Routinen checken'},{label:'',owner:'Gemeinsam',title:'Review'},{label:'Wichtig',owner:'Gemeinsam',title:'Wochenplanung + Weekly Review',sub:'Sonntagabend',check:[['Weekly Review lesen',0],['Woche planen',0],['Top-3-Ziele setzen',0]]}]},
- {day:'Montag',cards:[{label:'',owner:'Nele',title:'Vormittag mit Claude',sub:'Fokus-Arbeit'},{label:'Mindset',owner:'Gemeinsam',title:'8:15–8:45 ME TIME',sub:'Laufband/Meditation'},{label:'Wichtig',owner:'Niklas',title:'Akquise',check:[['Makler-Recherche',0],['Makler-Calls',0],['Finanzierung klären',0]]},{label:'Call',owner:'Niklas',title:'Maklercall',sub:'täglich'},{label:'Privat',owner:'Nele',title:'Familien-To-dos'},{label:'Abends',owner:'Gemeinsam',title:'Objekte besprechen',sub:'Mo abend',check:[['Akquise & Calls',0],['Kalkulationen',0],['Leadliste',0]]}]},
- {day:'Dienstag',cards:[{label:'',owner:'Nele',title:'Vormittag mit Claude'},{label:'Mindset',owner:'Niklas',title:'Lerneinheit Stein'},{label:'Call',owner:'Niklas',title:'Maklercall',sub:'täglich'},{label:'Call',owner:'Niklas',title:'Call 10–11',sub:'MFH'},{label:'Privat',owner:'Nele',title:'Besprechung Pferdehaus',check:[['Status quo',0]]}]},
- {day:'Mittwoch',cards:[{label:'',owner:'Nele',title:'Vormittag mit Claude'},{label:'Mindset',owner:'Gemeinsam',title:'8:15–8:45 ME TIME'},{label:'Buchhaltung',owner:'Niklas',title:'Buchhaltung',check:[['Rechnungen bezahlen',0],['Kontoauszüge ziehen',0],['Kontostände hochladen',0],['Steuercockpit checken',0]]},{label:'Call',owner:'Niklas',title:'Maklercall',sub:'täglich'},{label:'Privat',owner:'Gemeinsam',title:'Familien-To-dos besprechen'}]},
- {day:'Donnerstag',cards:[{label:'',owner:'Nele',title:'Akquise: Objekte & Kalkulationen'},{label:'Mindset',owner:'Gemeinsam',title:'8:15–8:45 ME TIME'},{label:'Mindset',owner:'Gemeinsam',title:'Spaziergang 30 Min'},{label:'Call',owner:'Niklas',title:'Maklercall',sub:'täglich'},{label:'Wichtig',owner:'Gemeinsam',title:'KVP',check:[['Bauherrenversicherung',0],['Eigene Webseite',0],['Kontenstruktur',0]]}]},
- {day:'Freitag',cards:[{label:'',owner:'Nele',title:'Akquise: Objekte & Kalkulationen'},{label:'Mindset',owner:'Gemeinsam',title:'8:15–8:45 ME TIME'},{label:'Mindset',owner:'Gemeinsam',title:'Die beste Version von MIR',sub:'wöchentlich'},{label:'Call',owner:'Niklas',title:'Maklercall',sub:'täglich'},{label:'Privat',owner:'Gemeinsam',title:'Date-Night ❤️'}]},
- {day:'Samstag',cards:[{label:'',owner:'Nele',title:'Akquise: Objekte & Kalkulationen'},{label:'Mindset',owner:'Niklas',title:'Stein Events'},{label:'Wichtig',owner:'Gemeinsam',title:'Strategie-Meeting',check:[['Wochenziele erreicht?',0]]},{label:'Abends',owner:'Nele',title:'Review Finanzen'},{label:'Buchhaltung',owner:'Nele',title:'Offene Rechnungen'},{label:'Abends',owner:'Gemeinsam',title:'Freunde & Soziales'}]},
-];
+let LBL={"Mindset":"#ec4899","Wichtig":"#ff5c5c","Call":"#ffe2b3","Privat":"#eb85ff","Buchhaltung":"#fff700","Akquise":"#18f7b4"};   // Startwert = gespeicherte Fassung (Cockpit-State, weeklabels)
+/* Startwert = gespeicherte Fassung vom 29.11.2026 (Reiter Cockpit-State, Zeile 286). Er greift nur,
+   wenn der Reiter einmal nicht lesbar ist; sonst gilt immer die gespeicherte Fassung. */
+let WEEK=[{"day":"Sonntag","cards":[{"label":"Mindset","owner":"Gemeinsam","title":"Die beste Version von MIR","check":[["Ho’oponopono",0],["Avatar",0]],"sub":"Morgens"},{"label":"Mindset","owner":"Gemeinsam","title":"Mindset zu zweit","sub":"10:00 · 60 Min, ohne Laptop"},{"label":"Mindset","owner":"Gemeinsam","title":"Routinen checken"},{"label":"Wichtig","owner":"Gemeinsam","title":"Wochenplanung + Weekly Review","sub":"Sonntagabend","check":[["Weekly Review lesen",0],["Woche planen",0],["Top-3-Ziele setzen",0]]},{"label":"Wichtig","owner":"Gemeinsam","title":"Leadliste-Runde","sub":"20:30 · 60 Min mit Rechner · Ersatz: Mo abend","check":[["Akquise & Calls",0],["Kalkulationen",0],["Leadliste",0]]},{"label":"Privat","owner":"Gemeinsam","title":"Familien-Woche","sub":"direkt danach · 30 Min ohne Rechner","check":[["Termine, Sport, Arzt, Fahrten",0],["Familien-To-dos",0],["Pferdehaus: Entscheidung Balkon jetzt oder später?",0]]}]},{"day":"Montag","cards":[{"label":"Akquise","owner":"Gemeinsam","title":"Leadlisten Update","sub":"5:20"},{"label":"Mindset","owner":"Gemeinsam","title":"8:15–8:45 ME TIME"},{"label":"","owner":"Nele","title":"Vormittag mit Claude"},{"label":"Akquise","owner":"Niklas","title":"Maklercall","sub":"täglich"},{"label":"Wichtig","owner":"Niklas","title":"Akquise","check":[["Makler-Recherche",0],["Makler-Calls",0],["Finanzierung klären",0]]},{"label":"Privat","owner":"Nele","title":"Familien-To-dos"},{"label":"Call","owner":"Gemeinsam","title":"Laurin Call","sub":"17:00"}]},{"day":"Dienstag","cards":[{"label":"Mindset","owner":"Gemeinsam","title":"8:15–8:45 ME TIME"},{"label":"","owner":"Nele","title":"Vormittag mit Claude"},{"label":"Wichtig","owner":"Nele","title":"Lerneinheit Stein"},{"label":"Akquise","owner":"Niklas","title":"Maklercall","sub":"täglich"},{"label":"Call","owner":"Gemeinsam","title":"ESM Call","sub":"13:00"}]},{"day":"Mittwoch","cards":[{"label":"Mindset","owner":"Gemeinsam","title":"8:15–8:45 ME TIME"},{"label":"","owner":"Nele","title":"Vormittag mit Claude"},{"label":"Akquise","owner":"Niklas","title":"Maklercall","sub":"täglich"},{"label":"Buchhaltung","owner":"Niklas","title":"Buchhaltung","check":[["Rechnungen bezahlen",0],["Kontoauszüge ziehen",0],["Kontostände hochladen",0],["Steuercockpit checken",0]]}]},{"day":"Donnerstag","cards":[{"label":"Mindset","owner":"Gemeinsam","title":"8:15–8:45 ME TIME"},{"label":"","owner":"Nele","title":"Akquise: Objekte & Kalkulationen"},{"label":"Akquise","owner":"Niklas","title":"Maklercall","sub":"täglich"},{"label":"Privat","owner":"Gemeinsam","title":"Spaziergang 30 Min","sub":"12:30–13:00 · nur Paarzeit"},{"label":"Call","owner":"Gemeinsam","title":"Nico Call","sub":"17:00"},{"label":"Wichtig","owner":"Gemeinsam","title":"KVP","check":[["Bauherrenversicherung",0],["Eigene Webseite",0],["Kontenstruktur",0],["Markenanwalt",0],["Flyer erstellen",0],["offene Rechnungen?",0],["AheadOne überarbeiten",0]],"sub":"20:30 · alle 4 Wochen, ab 17.12."},{"label":"Wichtig","owner":"Gemeinsam","title":"Strategie und Ziele","sub":"20:30 · alle 4 Wochen, ab 03.12.","check":[["Wochenziele erreicht?",0]]}]},{"day":"Freitag","cards":[{"label":"Mindset","owner":"Gemeinsam","title":"8:15–8:45 ME TIME"},{"label":"","owner":"Nele","title":"Akquise: Objekte & Kalkulationen"},{"label":"","owner":"Nele","title":"Cockpit-Umbauten","sub":"tagsüber · 60 Min, dann Schluss"},{"label":"Wichtig","owner":"Niklas","title":"Maklercall","sub":"täglich"},{"label":"Call","owner":"Gemeinsam","title":"Viktor Call","sub":"17:00"},{"label":"Privat","owner":"Gemeinsam","title":"Date-Night ❤️","sub":"20:30"}]},{"day":"Samstag","cards":[{"label":"","owner":"Nele","title":"Akquise: Objekte & Kalkulationen"},{"label":"Mindset","owner":"Niklas","title":"Stein Events"},{"label":"Wichtig","owner":"Gemeinsam","title":"Review Finanzen","check":[["Rest letzten Monat",0],["Ausgaben Amex",0],["Kontoupdates in Claude notwendig",0]]}]}];
 const weekVisibleFor=(c,v)=>v==='Gemeinsam'?c.owner==='Gemeinsam':(c.owner===v||c.owner==='Gemeinsam');
 
 /* ============ RENDER: HEUTE ============ */
@@ -1559,8 +1553,22 @@ const HZ_TODO={Neu:'Sichten & gegen das Profil prüfen',Vorqualifikation:'Vorqua
 /* 24.09.2026 (Entscheidung Nele): Spalte W hat ein festes Format – Zeile 1 „NEXT: …" ist der
    nächste Schritt, Zeile 2 „WIE: …" der Weg, alles darunter der Verlauf. Kachel, Tageszeile und
    Detail lesen dieselben zwei Zeilen; der Skill objektpruefung-kalkulation schreibt sie so. */
-function wNext(o){ const m=String(o.nextStep||'').match(/^\s*NEXT:\s*(.+)$/m); return m?m[1].trim():''; }
-function wWie(o){  const m=String(o.nextStep||'').match(/^\s*WIE:\s*(.+)$/m);  return m?m[1].trim():''; }
+/* 29.11.2026 (Leadliste Stufe 2, Entscheidung Nele 24.11.2026): Der nächste Schritt steht in Spalte AA
+   „Nächster Schritt / Empfehlung" – Zeilen NEXT · WIE · VORHER KLÄREN · EMPFEHLUNG. Ist AA gefüllt,
+   gilt AA; ist AA leer, gilt wie bisher Spalte W. So bleiben alle älteren Zeilen lesbar. */
+function aaZeile(o,re){ const m=String((o&&o.empf)||'').match(re); return m?m[1].trim():''; }
+function aaNext(o){
+  const n=aaZeile(o,/^\s*NEXT:\s*(.+)$/mi); if(n) return n;
+  // AA von Hand ohne „NEXT:" geschrieben: die erste Zeile ohne Schlüsselwort ist der nächste Schritt
+  for(const z of String((o&&o.empf)||'').split(/\r?\n/)){ const t=z.trim(); if(t&&!/^(WIE|VORHER KL(Ä|AE)REN|EMPFEHLUNG)\s*:/i.test(t)) return t; }
+  return '';
+}
+function aaWie(o){ return aaZeile(o,/^\s*WIE:\s*(.+)$/mi); }
+function aaKlaeren(o){ return aaZeile(o,/^\s*VORHER KL(?:Ä|AE)REN:\s*(.+)$/mi); }
+function aaEmpfehlung(o){ return aaZeile(o,/^\s*EMPFEHLUNG:\s*(.+)$/mi); }
+function nextQuelle(o){ return aaNext(o)?'Spalte AA':'Spalte W'; }
+function wNext(o){ const a=aaNext(o); if(a) return a; const m=String(o.nextStep||'').match(/^\s*NEXT:\s*(.+)$/m); return m?m[1].trim():''; }
+function wWie(o){  if(aaNext(o)) return aaWie(o); const m=String(o.nextStep||'').match(/^\s*WIE:\s*(.+)$/m);  return m?m[1].trim():''; }
 function wVerlauf(o){ return String(o.nextStep||'').split(/\r?\n/).filter(z=>z.trim()&&!/^\s*(NEXT|WIE):/.test(z)).join('\n'); }
 function hzTodo(o){
   // Folge-Anfrage gewinnt: die neue Anfrage gehört als EIGENES Objekt in die Leadliste.
@@ -4178,7 +4186,7 @@ function followUpHTML(o){
 function kalkuAttr(s){ return esc(s).replace(/"/g,'&quot;'); }
 function kalkuLink(o){ return String((o&&o.nr&&META['nr:'+o.nr+'|kalku'])||'').trim(); }
 function kalkuAusW(o){
-  for(const z of String((o&&o.nextStep)||'').split(/\r?\n/)){
+  for(const z of (String((o&&o.nextStep)||'')+'\n'+String((o&&o.kalkText)||'')).split(/\r?\n/)){   // 29.11.2026: Spalte W und Spalte AB
     if(!/kalkulation|unterlagen\s*:/i.test(z)) continue;
     const g=z.match(/https:\/\/docs\.google\.com\/spreadsheets\/d\/([A-Za-z0-9_-]{20,})/);
     if(g&&g[1]!==CFG.SHEET_ID) return {href:'https://docs.google.com/spreadsheets/d/'+g[1]+'/edit',name:'Google-Tabelle'};
@@ -4206,7 +4214,7 @@ function kalkuDetailHTML(o){
 function kalkuSectionHTML(o){
   if(!o.nr) return '';
   const k=kalkuInfo(o), w=kalkuAusW(o);
-  const stand=k?kalkuMarkeHTML(k,'liegt vor')+(w&&w.name?` <span style="font-size:12px;color:var(--ink-soft)">${esc(w.name)} <small style="color:var(--ink-faint)">(aus Spalte W)</small></span>`:'')
+  const stand=k?kalkuMarkeHTML(k,'liegt vor')+(w&&w.name?` <span style="font-size:12px;color:var(--ink-soft)">${esc(w.name)} <small style="color:var(--ink-faint)">(aus Spalte W oder AB)</small></span>`:'')
                :'<span style="font-size:12px;color:var(--ink-faint)">Noch keine Kalkulationsdatei bekannt.</span>';
   return `<div class="section-t" style="margin-top:16px">🧮 Kalkulation</div>
     <div style="margin-bottom:6px">${stand}</div>
@@ -4244,7 +4252,7 @@ function kcChipsHTML(o){
 }
 function kcLinesHTML(o){
   const next=hzTodo(o), vor=hzVorschlag(o), zul=kcZuletzt(o);
-  const quelle=(typeof wNext==='function'&&wNext(o))?'Spalte W':(briefingInfo(o)?'Briefing':'Phase');
+  const quelle=(typeof wNext==='function'&&wNext(o))?nextQuelle(o):(briefingInfo(o)?'Briefing':'Phase');
   let h='<div class="kc-lines">';
   if(next) h+='<div class="kc-line next"><span class="kc-line-k">Nächster Schritt</span><span class="kc-line-t">'+esc(next)+'</span></div>';
   if(vor&&vor!==next) h+='<div class="kc-line"><span class="kc-line-k">Vorschlag</span><span class="kc-line-t">'+esc(vor)+'</span></div>';
@@ -5265,6 +5273,8 @@ function dtVorschlaegeHTML(o){
     if(teile.length){ const d=GMAIL.briefingDate; z.push(['Morning Briefing'+(d?' '+fmtDate(d).slice(0,6):''),teile.join('<br>'),' brief']); }
   }
   if(vor&&sauber(vor)!==briefVor) z.push(['So gehst du vor',esc(vor),'']);
+  { const kl=aaKlaeren(o); if(kl) z.push(['Vorher klären',esc(kl),'']); }        // 29.11.2026: aus Spalte AA
+  { const em=aaEmpfehlung(o); if(em) z.push(['Empfehlung',esc(em),'']); }
   const zul=kcZuletzt(o); if(zul&&!(bi&&bi.stand&&kurz(bi.stand,150)===zul)) z.push(['Zuletzt',esc(zul),'']);
   return z.length?'<div class="dt-vor">'+z.map(r=>`<div class="dt-vor-z${r[2]}"><span class="dt-vor-k">${r[0]}</span><span>${r[1]}</span></div>`).join('')+'</div>':'';
 }
